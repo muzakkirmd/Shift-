@@ -1,0 +1,1221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>ShiftProof — Condition Verification</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600;700&family=Work+Sans:wght@400;500;600;700&display=swap');
+
+  :root{
+    --ink:#14213D;
+    --ink-soft:#2B3A5C;
+    --paper:#F5F6F1;
+    --paper-raised:#FFFFFF;
+    --line:#DAD9D2;
+    --verified:#2A9D8F;
+    --verified-bg:#E4F3F1;
+    --flagged:#C1440E;
+    --flagged-bg:#FBE7DE;
+    --action:#D4A017;
+    --action-dark:#A87D0E;
+    --text-dim:#6B7280;
+    --mono:'IBM Plex Mono', monospace;
+    --sans:'Work Sans', sans-serif;
+  }
+
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{height:100%;}
+  body{
+    font-family:var(--sans);
+    background:var(--paper);
+    color:var(--ink);
+    -webkit-font-smoothing:antialiased;
+    display:flex;
+    justify-content:center;
+  }
+
+  .device{
+    width:100%;
+    max-width:420px;
+    min-height:100vh;
+    background:var(--paper);
+    position:relative;
+    display:flex;
+    flex-direction:column;
+    border-left:1px solid var(--line);
+    border-right:1px solid var(--line);
+  }
+
+  header.topbar{
+    padding:18px 20px 14px;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    border-bottom:1px solid var(--line);
+    background:var(--paper);
+    position:sticky; top:0; z-index:10;
+  }
+  .brand{
+    font-family:var(--mono);
+    font-weight:700;
+    font-size:15px;
+    letter-spacing:0.02em;
+    display:flex;
+    align-items:center;
+    gap:8px;
+  }
+  .brand .dot{width:8px;height:8px;border-radius:50%;background:var(--verified);}
+  .back-btn{
+    font-family:var(--mono);
+    font-size:12px;
+    color:var(--ink-soft);
+    background:none;
+    border:1px solid var(--line);
+    border-radius:6px;
+    padding:6px 10px;
+    cursor:pointer;
+    visibility:hidden;
+  }
+  .back-btn.show{visibility:visible;}
+
+  main{flex:1; padding:20px; padding-bottom:100px;}
+  .screen{display:none; animation:fade .25s ease;}
+  .screen.active{display:block;}
+  @keyframes fade{from{opacity:0; transform:translateY(6px);} to{opacity:1; transform:translateY(0);}}
+
+  .eyebrow{
+    font-family:var(--mono);
+    font-size:11px;
+    letter-spacing:0.12em;
+    text-transform:uppercase;
+    color:var(--text-dim);
+    margin-bottom:6px;
+  }
+  h1{font-size:23px; font-weight:700; line-height:1.25; margin-bottom:6px;}
+  .sub{color:var(--text-dim); font-size:14px; line-height:1.5; margin-bottom:22px;}
+
+  .card{
+    background:var(--paper-raised);
+    border:1px solid var(--line);
+    border-radius:12px;
+    padding:16px;
+    margin-bottom:12px;
+  }
+
+  /* --- Home / job list --- */
+  .job-card{
+    display:flex; justify-content:space-between; align-items:center;
+    cursor:pointer;
+    transform-style:preserve-3d;
+    transition:transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+  }
+  .job-card:hover{border-color:var(--ink-soft); transform:translateY(-3px) rotateX(2deg); box-shadow:0 10px 20px -12px rgba(20,33,61,0.28);}
+  .job-card:active{transform:translateY(0) scale(.98); box-shadow:none;}
+
+  .role-row{display:flex; gap:10px; margin-bottom:6px;}
+  .role-card{
+    flex:1; background:var(--paper-raised); border:1.5px solid var(--line); border-radius:14px;
+    padding:18px 12px; text-align:center; cursor:pointer;
+    transform-style:preserve-3d; transition:transform .2s ease, box-shadow .2s ease, border-color .2s ease;
+  }
+  .role-card:hover{transform:translateY(-4px) rotateX(4deg);}
+  .role-card:active{transform:translateY(-1px) scale(.97);}
+  .role-card.active{border-color:var(--ink); box-shadow:0 14px 24px -16px rgba(20,33,61,0.4); transform:translateY(-2px);}
+  .role-ic{font-size:24px; margin-bottom:6px;}
+  .role-title{font-weight:700; font-size:13.5px;}
+  .role-sub{font-family:var(--mono); font-size:10px; color:var(--text-dim); margin-top:3px;}
+  .job-name{font-weight:600; font-size:15px; margin-bottom:3px;}
+  .job-meta{font-family:var(--mono); font-size:11px; color:var(--text-dim);}
+  .job-status{
+    font-family:var(--mono); font-size:10px; padding:4px 8px; border-radius:20px;
+    text-transform:uppercase; letter-spacing:0.04em; font-weight:600;
+  }
+  .st-pending{background:#F1EEE3; color:var(--action-dark);}
+  .st-good{background:var(--verified-bg); color:var(--verified);}
+
+  .primary-btn{
+    width:100%;
+    background:var(--ink);
+    color:#fff;
+    border:none;
+    border-radius:10px;
+    padding:15px;
+    font-family:var(--sans);
+    font-weight:600;
+    font-size:15px;
+    cursor:pointer;
+    margin-top:8px;
+  }
+  .primary-btn:active{transform:scale(0.98);}
+  .ghost-btn{
+    width:100%;
+    background:none;
+    color:var(--ink-soft);
+    border:1px solid var(--line);
+    border-radius:10px;
+    padding:13px;
+    font-family:var(--sans);
+    font-weight:500;
+    font-size:14px;
+    cursor:pointer;
+    margin-top:8px;
+  }
+
+  /* --- Capture screen --- */
+  .item-row{
+    display:flex; gap:10px; margin-bottom:14px; overflow-x:auto; padding-bottom:4px;
+  }
+  .item-chip{
+    font-family:var(--mono); font-size:11px; white-space:nowrap;
+    padding:8px 12px; border-radius:20px; border:1px solid var(--line);
+    background:var(--paper-raised); cursor:pointer; flex-shrink:0;
+    transition:transform .15s ease, background .15s ease, color .15s ease, border-color .15s ease;
+  }
+  .item-chip.active{background:var(--ink); color:#fff; border-color:var(--ink); transform:scale(1.05);}
+  .item-chip:active{transform:scale(0.95);}
+
+  .capture-frame{
+    aspect-ratio:3/4;
+    background:#0E1626;
+    border-radius:14px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    color:#ffffffaa;
+    font-family:var(--mono);
+    font-size:12px;
+    text-align:center;
+    position:relative;
+    overflow:hidden;
+    margin-bottom:14px;
+    border:1px solid #000;
+  }
+  .capture-frame video{width:100%; height:100%; object-fit:cover;}
+  .capture-frame .hint{position:absolute; padding:24px;}
+  .rec-badge{
+    position:absolute; top:14px; left:14px;
+    background:var(--flagged); color:#fff; font-family:var(--mono);
+    font-size:10px; padding:4px 8px; border-radius:4px;
+    display:flex; align-items:center; gap:5px;
+  }
+  .rec-badge .pulse{width:6px;height:6px;border-radius:50%;background:#fff; animation:pulse 1.2s infinite;}
+  @keyframes pulse{0%,100%{opacity:1;} 50%{opacity:.3;}}
+  .live-only-note{
+    font-family:var(--mono); font-size:10.5px; color:var(--text-dim);
+    text-align:center; margin-bottom:16px; letter-spacing:0.02em;
+  }
+
+  .shutter-row{display:flex; justify-content:center; margin-bottom:8px;}
+  .shutter{
+    width:64px; height:64px; border-radius:50%;
+    background:var(--paper-raised); border:3px solid var(--ink);
+    cursor:pointer; position:relative;
+    box-shadow:0 6px 0 var(--line), 0 10px 16px -6px rgba(20,33,61,0.35);
+    transition:transform .1s ease, box-shadow .1s ease;
+  }
+  .shutter:active{transform:translateY(5px); box-shadow:0 1px 0 var(--line);}
+  .shutter::after{
+    content:''; position:absolute; inset:6px; border-radius:50%; background:var(--ink);
+  }
+
+  .tag-label{font-family:var(--mono); font-size:11px; color:var(--text-dim); margin-bottom:6px; display:block;}
+  .tag-input{
+    width:100%; padding:12px 14px; border:1px solid var(--line); border-radius:8px;
+    font-family:var(--mono); font-size:13px; background:var(--paper-raised); margin-bottom:16px;
+  }
+
+  /* --- Verification screen --- */
+  .compare-pair{display:flex; gap:10px; margin-bottom:16px;}
+  .compare-half{flex:1;}
+  .compare-half img, .compare-half .ph{
+    width:100%; aspect-ratio:1; object-fit:cover; border-radius:10px; border:1px solid var(--line); background:#ddd;
+  }
+  .compare-cap{font-family:var(--mono); font-size:10px; color:var(--text-dim); margin-top:6px; text-align:center;}
+
+  .outcome-row{display:flex; gap:10px; margin-top:6px;}
+  .outcome-card{
+    flex:1; border-radius:12px; padding:18px 14px; text-align:center; cursor:pointer;
+    border:1.5px solid var(--line); transition:transform .15s;
+  }
+  .outcome-card:active{transform:scale(0.97);}
+  .outcome-card.good{background:var(--verified-bg); border-color:var(--verified);}
+  .outcome-card.bad{background:var(--flagged-bg); border-color:var(--flagged);}
+  .outcome-icon{font-size:26px; margin-bottom:8px;}
+  .outcome-title{font-weight:700; font-size:14px;}
+  .outcome-card.good .outcome-title{color:var(--verified);}
+  .outcome-card.bad .outcome-title{color:var(--flagged);}
+
+  /* --- Seal (signature element) --- */
+  .seal-wrap{display:flex; justify-content:center; margin:26px 0;}
+  .seal{
+    width:132px; height:132px; border-radius:50%;
+    border:3px solid var(--verified);
+    display:flex; align-items:center; justify-content:center;
+    position:relative;
+    box-shadow:0 18px 30px -14px rgba(20,33,61,0.45);
+    animation:stampIn .5s cubic-bezier(.2,1.5,.35,1);
+    transform-style:preserve-3d;
+  }
+  .seal.flagged{border-color:var(--flagged);}
+  @keyframes stampIn{
+    0%{transform:perspective(600px) rotateX(60deg) scale(1.8) rotate(-8deg); opacity:0;}
+    60%{transform:perspective(600px) rotateX(-8deg) scale(0.96) rotate(-8deg); opacity:1;}
+    100%{transform:perspective(600px) rotateX(0deg) scale(1) rotate(-8deg); opacity:1;}
+  }
+  .seal-inner{
+    font-family:var(--mono); font-weight:700; font-size:13px; text-align:center;
+    color:var(--verified); text-transform:uppercase; letter-spacing:0.06em; line-height:1.4;
+    transform:rotate(-8deg);
+  }
+  .seal.flagged .seal-inner{color:var(--flagged);}
+  .seal-ring{
+    position:absolute; inset:-14px; border:1px dashed currentColor; border-radius:50%; opacity:0.35;
+    color:var(--verified);
+  }
+  .seal.flagged .seal-ring{color:var(--flagged);}
+
+  /* --- Review screen --- */
+  .review-block{margin-bottom:22px;}
+  .review-label{font-weight:600; font-size:14px; margin-bottom:10px;}
+  .stars{display:flex; gap:6px; margin-bottom:4px;}
+  .star{font-size:26px; color:var(--line); cursor:pointer; transition:color .1s;}
+  .star.on{color:var(--action);}
+  .review-textarea{
+    width:100%; margin-top:10px; border:1px solid var(--line); border-radius:8px;
+    padding:12px; font-family:var(--sans); font-size:13px; min-height:64px; resize:vertical;
+  }
+  .skip-link{
+    text-align:center; font-family:var(--mono); font-size:11.5px; color:var(--text-dim);
+    text-decoration:underline; cursor:pointer; margin-top:14px;
+  }
+
+  /* --- Company list --- */
+  .search-bar{
+    display:flex; align-items:center; gap:8px; border:1px solid var(--line);
+    border-radius:10px; padding:11px 14px; margin-bottom:16px; background:var(--paper-raised);
+  }
+  .search-bar input{border:none; outline:none; font-family:var(--sans); font-size:14px; flex:1; background:none;}
+  .company-card{
+    display:flex; justify-content:space-between; align-items:center; cursor:pointer;
+    transform-style:preserve-3d; transition:transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+  }
+  .company-card:hover{border-color:var(--ink-soft); transform:translateY(-3px) rotateX(2deg); box-shadow:0 10px 20px -12px rgba(20,33,61,0.28);}
+  .company-card.selected{border-color:var(--verified); background:var(--verified-bg); transform:translateY(-2px);}
+  .company-name{font-weight:600; font-size:14.5px;}
+  .company-meta{font-family:var(--mono); font-size:11px; color:var(--text-dim); margin-top:3px;}
+  .rating{font-family:var(--mono); font-size:12px; font-weight:600; color:var(--verified);}
+
+  footer.tabbar{
+    position:fixed; bottom:0; left:50%; transform:translateX(-50%);
+    width:100%; max-width:420px; background:var(--paper-raised);
+    border-top:1px solid var(--line); display:flex; padding:10px 12px 16px;
+    gap:6px;
+  }
+  .tab{
+    flex:1; text-align:center; font-family:var(--mono); font-size:10px;
+    color:var(--text-dim); cursor:pointer; padding:6px 2px; border-radius:8px;
+    text-transform:uppercase; letter-spacing:0.04em;
+  }
+  .tab.active{color:var(--ink); background:var(--paper); font-weight:700;}
+  .tab .ic{display:block; font-size:16px; margin-bottom:3px;}
+
+  .modal-overlay{
+    display:none; position:fixed; inset:0; background:rgba(14,22,38,0.55);
+    z-index:50; align-items:flex-end; justify-content:center;
+  }
+  .modal-overlay.show{display:flex;}
+  .modal-card{
+    width:100%; max-width:420px; background:var(--paper-raised);
+    border-radius:20px 20px 0 0; padding:26px 22px 30px; text-align:center;
+    animation:slideUp .25s ease;
+  }
+  @keyframes slideUp{from{transform:translateY(30px); opacity:0;} to{transform:translateY(0); opacity:1;}}
+  .modal-icon{font-size:30px; margin-bottom:8px;}
+  .modal-title{font-size:17px; font-weight:700; margin-bottom:8px;}
+  .modal-body{font-size:13.5px; color:var(--text-dim); line-height:1.5; margin-bottom:20px;}
+</style>
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
+  import { getFirestore, collection, addDoc, serverTimestamp, query, where, getDocs, doc, updateDoc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+  import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyD-4M5HhthVRJpZEco9ReFZcQcppZvxUx0",
+    authDomain: "shiftproof-app.firebaseapp.com",
+    projectId: "shiftproof-app",
+    storageBucket: "shiftproof-app.firebasestorage.app",
+    messagingSenderId: "172963226306",
+    appId: "1:172963226306:web:baf9045692181f20e5515b"
+  };
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+  const auth = getAuth(app);
+
+  // Expose to the regular (non-module) script below
+  window.__db = db;
+  window.__auth = auth;
+  window.__fs = { collection, addDoc, serverTimestamp, query, where, getDocs, doc, updateDoc, setDoc, getDoc };
+  window.__authFns = { createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut };
+  window.__firebaseReady = true;
+</script>
+
+<script>
+  const SUPABASE_URL = "https://xoatirexylzsveqluqkn.supabase.co";
+  const SUPABASE_KEY = "sb_publishable_M7qOQr0h_Y9dlq9ehIq9dQ_jBg_WRg5";
+  const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+</script>
+</head>
+<body>
+<div class="device">
+
+  <header class="topbar">
+    <button class="back-btn" id="backBtn" onclick="goBack()">← Back</button>
+    <div class="brand"><span class="dot"></span>SHIFTPROOF</div>
+    <div style="width:52px"></div>
+  </header>
+
+  <main>
+
+    <!-- SCREEN: HOME -->
+    <section class="screen active" id="screen-home">
+      <div class="eyebrow">Choose how you're using ShiftProof</div>
+      <h1>Welcome to ShiftProof</h1>
+      <div class="sub">One app, two sides — customers get proof, companies get trust.</div>
+
+      <div class="role-row">
+        <div class="role-card active" id="roleCustomer" onclick="setRole('customer')">
+          <div class="role-ic">📦</div>
+          <div class="role-title">I'm moving</div>
+          <div class="role-sub">Record & verify my items</div>
+        </div>
+        <div class="role-card" id="roleCompany" onclick="setRole('company')">
+          <div class="role-ic">🏢</div>
+          <div class="role-title">I'm a company</div>
+          <div class="role-sub">Get listed & take jobs</div>
+        </div>
+      </div>
+
+      <div id="customerHome">
+      <div id="verifyGate">
+        <div class="card">
+          <div class="job-name">Get started</div>
+          <div class="job-meta" style="margin-bottom:12px;">Verify yourself, then pick a company, before recording anything.</div>
+          <button class="primary-btn" onclick="go('verify')">Verify & select company →</button>
+        </div>
+      </div>
+
+      <div id="activeJobArea" style="display:none;">
+        <div class="eyebrow" style="margin-top:6px;">Your move</div>
+        <h1 id="activeCompanyName" style="font-size:19px;"></h1>
+
+        <div class="card job-card" onclick="go('capture')">
+        <div>
+          <div class="job-name">Pre-pack recording</div>
+          <div class="job-meta">4 items tagged · 1 pending</div>
+        </div>
+        <div class="job-status st-pending">Start</div>
+      </div>
+
+      <div class="card job-card" onclick="go('verify')">
+        <div>
+          <div class="job-name">Delivery verification</div>
+          <div class="job-meta">Compare before / after</div>
+        </div>
+        <div class="job-status st-pending">Pending</div>
+      </div>
+
+      <div class="card job-card" onclick="goCompaniesTab()">
+        <div>
+          <div class="job-name">Browse companies</div>
+          <div class="job-meta">14 approved near you</div>
+        </div>
+        <div class="job-status st-good">View</div>
+      </div>
+      </div>
+      </div>
+
+      <div id="companyHome" style="display:none;">
+        <div class="card job-card" onclick="go('register')">
+          <div>
+            <div class="job-name">Register your company</div>
+            <div class="job-meta">Get admin-approved & listed</div>
+          </div>
+          <div class="job-status st-pending">Start</div>
+        </div>
+        <div class="card job-card" style="opacity:.55; cursor:default;">
+          <div>
+            <div class="job-name">Company dashboard</div>
+            <div class="job-meta">Jobs, ratings, subscription — coming next</div>
+          </div>
+          <div class="job-status st-pending">Soon</div>
+        </div>
+        <button class="ghost-btn" onclick="go('company-login')">Company login</button>
+      </div>
+    </section>
+
+    <!-- SCREEN: CAPTURE -->
+    <section class="screen" id="screen-capture">
+      <div class="eyebrow">Step 1 · Pre-pack record</div>
+      <h1>Record before it's packed</h1>
+      <div class="sub">Select the item, then capture live — no gallery uploads accepted, so the record can't be faked.</div>
+
+      <div class="item-row">
+        <div class="item-chip active" onclick="selectChip(this)">📺 Electronics</div>
+        <div class="item-chip" onclick="selectChip(this)">🛋️ Furniture</div>
+        <div class="item-chip" onclick="selectChip(this)">📦 General</div>
+        <div class="item-chip" onclick="selectChip(this)">🍽️ Fragile</div>
+      </div>
+
+      <div class="capture-frame" id="camFrame">
+        <div class="rec-badge" id="recBadge" style="display:none;"><span class="pulse"></span> LIVE</div>
+        <video id="camVideo" autoplay playsinline muted style="display:none;"></video>
+        <div class="hint" id="camHint">Tap the shutter to turn on your camera.<br><br>Electronics require a short live video — gallery uploads are disabled for this category.</div>
+      </div>
+
+      <div class="live-only-note">🔒 Live capture only · timestamp + location auto-attached</div>
+
+      <div class="shutter-row"><div class="shutter" onclick="handleShutter()"></div></div>
+
+      <label class="tag-label">Item tag (used to match this record at delivery)</label>
+      <input class="tag-input" placeholder="e.g. TV_LivingRoom_55inch" id="tagInput">
+
+      <button class="primary-btn" onclick="saveItem()" id="saveItemBtn">Save & tag item</button>
+      <div class="live-only-note" id="saveStatus" style="margin-top:10px;"></div>
+    </section>
+
+    <!-- SCREEN: VERIFY -->
+    <section class="screen" id="screen-verify">
+      <div class="eyebrow">Step 2 · Delivery check</div>
+      <h1>TV_LivingRoom_55inch</h1>
+      <div class="sub">Compare the pre-pack record against the item now. Choose what matches reality.</div>
+
+      <div class="compare-pair">
+        <div class="compare-half">
+          <div class="ph" style="background:linear-gradient(135deg,#1c2a4d,#0e1626);"></div>
+          <div class="compare-cap">Before · packing</div>
+        </div>
+        <div class="compare-half">
+          <div class="ph" style="background:linear-gradient(135deg,#3a4a6b,#1c2a4d);"></div>
+          <div class="compare-cap">Now · delivery</div>
+        </div>
+      </div>
+
+      <div class="outcome-row">
+        <div class="outcome-card good" onclick="showSeal(false)">
+          <div class="outcome-icon">✓</div>
+          <div class="outcome-title">Everything good</div>
+        </div>
+        <div class="outcome-card bad" onclick="showSeal(true)">
+          <div class="outcome-icon">!</div>
+          <div class="outcome-title">Damage reported</div>
+        </div>
+      </div>
+
+      <div id="sealArea"></div>
+    </section>
+
+    <!-- SCREEN: REVIEW -->
+    <section class="screen" id="screen-review">
+      <div class="eyebrow">Almost done</div>
+      <h1>How did it go?</h1>
+      <div class="sub">Totally optional — skip anytime, no star rating required to continue.</div>
+
+      <div class="review-block">
+        <div class="review-label">Rate the ShiftProof app</div>
+        <div class="stars" data-target="app">
+          <span class="star">★</span><span class="star">★</span><span class="star">★</span><span class="star">★</span><span class="star">★</span>
+        </div>
+      </div>
+
+      <div class="review-block">
+        <div class="review-label">Rate Deccan Express Packers & Movers</div>
+        <div class="stars" data-target="company">
+          <span class="star">★</span><span class="star">★</span><span class="star">★</span><span class="star">★</span><span class="star">★</span>
+        </div>
+        <textarea class="review-textarea" placeholder="Anything you'd like to add? (optional)"></textarea>
+      </div>
+
+      <button class="primary-btn" onclick="submitReview()" id="reviewSubmitBtn">Submit review</button>
+      <div class="skip-link" onclick="go('home')">Skip for now</div>
+    </section>
+
+    <!-- SCREEN: VERIFY / CUSTOMER AUTH -->
+    <section class="screen" id="screen-verify-cust">
+      <div class="eyebrow">Step 1 · Account</div>
+      <h1 id="custAuthTitle">Create your account</h1>
+      <div class="sub">This ties your recordings to your identity so companies can trust the proof.</div>
+
+      <label class="tag-label">Email</label>
+      <input class="tag-input" placeholder="you@example.com" id="custEmail">
+      <label class="tag-label">Password</label>
+      <input class="tag-input" type="password" placeholder="At least 6 characters" id="custPassword">
+
+      <button class="primary-btn" onclick="custAuthSubmit()" id="custAuthBtn">Create account →</button>
+      <div class="skip-link" id="custAuthToggle" onclick="toggleCustAuth()">Already have an account? Log in</div>
+      <div class="live-only-note" id="custAuthStatus" style="margin-top:10px;"></div>
+    </section>
+
+    <!-- SCREEN: COMPANIES -->
+    <section class="screen" id="screen-companies">
+      <div class="eyebrow">Step 2 · Choose company</div>
+      <h1>Choose who's handling your move</h1>
+      <div class="sub">Every company here is admin-approved and subscribed.</div>
+
+      <div class="search-bar">🔍<input placeholder="Search by name or area" id="companySearch" oninput="filterCompanies()"></div>
+
+      <div id="companyList"><div class="live-only-note">Loading approved companies…</div></div>
+
+      <button class="ghost-btn" onclick="go('register')">Register your company instead →</button>
+    </section>
+
+    <!-- SCREEN: COMPANY REGISTER -->
+    <section class="screen" id="screen-register">
+      <div class="eyebrow">For companies</div>
+      <h1>List your business on ShiftProof</h1>
+      <div class="sub">Submit your details — an admin reviews every application before it goes live to customers.</div>
+
+      <label class="tag-label">Company name</label>
+      <input class="tag-input" placeholder="e.g. Deccan Express Packers & Movers" id="regName">
+      <label class="tag-label">Service area</label>
+      <input class="tag-input" placeholder="e.g. Hyderabad — Amberpet, Uppal" id="regArea">
+      <label class="tag-label">Contact number</label>
+      <input class="tag-input" placeholder="+91" id="regPhone">
+      <label class="tag-label">Login email</label>
+      <input class="tag-input" placeholder="you@company.com" id="regEmail">
+      <label class="tag-label">Set a password</label>
+      <input class="tag-input" type="password" placeholder="At least 6 characters" id="regPassword">
+
+      <button class="primary-btn" onclick="registerCompany()" id="regBtn">Submit for approval</button>
+      <div class="skip-link" onclick="go('company-login')">Already registered? Log in</div>
+    </section>
+
+    <!-- SCREEN: COMPANY LOGIN -->
+    <section class="screen" id="screen-company-login">
+      <div class="eyebrow">For companies</div>
+      <h1>Company login</h1>
+      <div class="sub">Log in with the email and password you used when registering.</div>
+
+      <label class="tag-label">Email</label>
+      <input class="tag-input" placeholder="you@company.com" id="compLoginEmail">
+      <label class="tag-label">Password</label>
+      <input class="tag-input" type="password" placeholder="Password" id="compLoginPassword">
+
+      <button class="primary-btn" onclick="companyLogin()" id="compLoginBtn">Log in →</button>
+      <div class="live-only-note" id="compLoginStatus" style="margin-top:10px;"></div>
+    </section>
+
+    <!-- SCREEN: COMPANY DASHBOARD -->
+    <section class="screen" id="screen-company-dashboard">
+      <div class="eyebrow">Company dashboard</div>
+      <h1 id="compDashName">Your dashboard</h1>
+      <div class="sub">Items your customers have logged, tied to your company.</div>
+      <div id="compDashList"><div class="live-only-note">Loading…</div></div>
+      <button class="ghost-btn" onclick="companyLogout()">Log out</button>
+    </section>
+
+    <!-- SCREEN: PENDING -->
+    <section class="screen" id="screen-pending">
+      <div style="text-align:center; padding:40px 10px;">
+        <div style="font-size:38px; margin-bottom:14px;">⏳</div>
+        <h1 style="text-align:center;">Application received</h1>
+        <div class="sub" style="text-align:center;">An admin will review your details and approve your listing shortly. You'll be visible to customers right after.</div>
+        <button class="ghost-btn" onclick="go('home')">Back to home</button>
+      </div>
+    </section>
+
+    <!-- SCREEN: DISPUTE / SEND -->
+    <section class="screen" id="screen-dispute">
+      <div class="eyebrow">Step 3 · Report to company</div>
+      <h1>Send this to Deccan Express</h1>
+      <div class="sub">Your before/after proof for <strong>TV_LivingRoom_55inch</strong> is attached automatically. Write your message, or let AI draft it.</div>
+
+      <div class="compare-pair" style="margin-bottom:18px;">
+        <div class="compare-half">
+          <div class="ph" style="background:linear-gradient(135deg,#1c2a4d,#0e1626);"></div>
+          <div class="compare-cap">Attached · before</div>
+        </div>
+        <div class="compare-half">
+          <div class="ph" style="background:linear-gradient(135deg,#3a4a6b,#1c2a4d);"></div>
+          <div class="compare-cap">Attached · after</div>
+        </div>
+      </div>
+
+      <label class="tag-label">Your message</label>
+      <textarea class="review-textarea" id="disputeText" style="min-height:110px;" placeholder="Describe the damage — e.g. screen has a crack that wasn't there before packing...">Hi, I'm attaching before/after proof for my TV (tag: TV_LivingRoom_55inch). It shows visible damage that wasn't present when it was packed. Could you please look into a refund or resolution?</textarea>
+
+      <button class="ghost-btn" id="aiRewriteBtn" onclick="aiRewrite()">✨ Improve with AI</button>
+
+      <div style="margin-top:22px; display:flex; flex-direction:column; gap:10px;">
+        <button class="primary-btn" style="background:#25D366;" onclick="openSendModal('whatsapp')">Send via WhatsApp →</button>
+        <button class="ghost-btn" onclick="openSendModal('email')">Send via Email →</button>
+      </div>
+
+      <div class="live-only-note" style="margin-top:16px;">ShiftProof just hands off your proof — the conversation happens directly on their helpline.</div>
+    </section>
+
+    <!-- SCREEN: ADMIN -->
+    <section class="screen" id="screen-admin">
+      <div class="eyebrow">Admin only</div>
+      <h1>Pending companies</h1>
+      <div class="sub">Review and approve companies before they become visible to customers.</div>
+      <div id="adminList"><div class="live-only-note">Loading…</div></div>
+    </section>
+
+  </main>
+
+  <!-- SEND MODAL -->
+  <div class="modal-overlay" id="sendModal">
+    <div class="modal-card">
+      <div class="modal-icon">📎</div>
+      <h2 class="modal-title">Attach your proof first</h2>
+      <div class="modal-body">WhatsApp and email can't auto-attach files from ShiftProof — download the before/after photo & video below, then they'll be ready to attach when your messaging app opens.</div>
+      <button class="primary-btn" onclick="downloadAttachments()" id="downloadBtn">⬇ Download attachments</button>
+      <button class="primary-btn" style="background:var(--verified); margin-top:10px;" onclick="confirmSend()" id="proceedBtn" disabled>Proceed to send</button>
+      <div class="skip-link" onclick="closeSendModal()">Cancel</div>
+    </div>
+  </div>
+
+  <footer class="tabbar">
+    <div class="tab active" onclick="go('home')"><span class="ic">🏠</span>Home</div>
+    <div class="tab" onclick="goCaptureTab()"><span class="ic">📸</span>Capture</div>
+    <div class="tab" onclick="goCompaniesTab()"><span class="ic">🏢</span>Companies</div>
+  </footer>
+
+</div>
+
+<script>
+let pendingChannel = null;
+
+function openSendModal(channel){
+  pendingChannel = channel;
+  document.getElementById('downloadBtn').disabled = false;
+  document.getElementById('downloadBtn').innerText = '⬇ Download attachments';
+  document.getElementById('proceedBtn').disabled = true;
+  document.getElementById('sendModal').classList.add('show');
+}
+function closeSendModal(){
+  document.getElementById('sendModal').classList.remove('show');
+}
+
+function downloadAttachments(){
+  // In production these come from Firebase Storage (real before/after capture).
+  // Demo: generates placeholder files so the download flow is testable end-to-end.
+  ['before_TV_LivingRoom_55inch.jpg','after_TV_LivingRoom_55inch.jpg'].forEach(name=>{
+    const canvas = document.createElement('canvas');
+    canvas.width = 400; canvas.height = 400;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = name.startsWith('before') ? '#1c2a4d' : '#3a4a6b';
+    ctx.fillRect(0,0,400,400);
+    ctx.fillStyle = '#fff'; ctx.font = '16px monospace';
+    ctx.fillText(name, 20, 200);
+    const link = document.createElement('a');
+    link.download = name;
+    link.href = canvas.toDataURL('image/jpeg');
+    link.click();
+  });
+  document.getElementById('downloadBtn').innerText = '✓ Downloaded';
+  document.getElementById('proceedBtn').disabled = false;
+}
+
+function confirmSend(){
+  closeSendModal();
+  sendVia(pendingChannel);
+}
+
+async function aiRewrite(){
+  const box = document.getElementById('disputeText');
+  const btn = document.getElementById('aiRewriteBtn');
+  const original = box.value;
+  btn.innerText = '✨ Rewriting…';
+  try{
+    const response = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "claude-sonnet-4-6",
+        max_tokens: 300,
+        messages: [{
+          role: "user",
+          content: `Rewrite this customer message about item damage during a move so it's clear, polite, and firm — asking for a resolution (refund or replacement). Keep it short, 3-4 sentences max, no markdown, plain text only. Original message:\n\n${original}`
+        }]
+      })
+    });
+    const data = await response.json();
+    const text = data.content.filter(b=>b.type==='text').map(b=>b.text).join('\n').trim();
+    if(text){ box.value = text; }
+  }catch(e){
+    console.error('AI rewrite failed', e);
+  }
+  btn.innerText = '✨ Improve with AI';
+}
+
+const COMPANY_CONTACT = { whatsapp: '919666100161', email: 'support@deccanexpressmovers.example' };
+
+function sendVia(channel){
+  const msg = document.getElementById('disputeText').value;
+  const noteAttach = msg + "\n\n[Before/after proof attached via ShiftProof — item: TV_LivingRoom_55inch]";
+  if(channel === 'whatsapp'){
+    const url = `https://wa.me/${COMPANY_CONTACT.whatsapp}?text=${encodeURIComponent(noteAttach)}`;
+    window.open(url, '_blank');
+  } else {
+    const subject = encodeURIComponent('Damage report — TV_LivingRoom_55inch (via ShiftProof)');
+    const body = encodeURIComponent(noteAttach);
+    window.location.href = `mailto:${COMPANY_CONTACT.email}?subject=${subject}&body=${body}`;
+  }
+}
+
+function setRole(role){
+  document.getElementById('roleCustomer').classList.toggle('active', role==='customer');
+  document.getElementById('roleCompany').classList.toggle('active', role==='company');
+  document.getElementById('customerHome').style.display = role==='customer' ? 'block' : 'none';
+  document.getElementById('companyHome').style.display = role==='company' ? 'block' : 'none';
+}
+
+let currentCustomer = null;
+let selectedCompanyData = null;
+let approvedCompaniesCache = [];
+let custAuthMode = 'register';
+let currentCompanyUser = null;
+
+function toggleCustAuth(){
+  custAuthMode = custAuthMode === 'register' ? 'login' : 'register';
+  document.getElementById('custAuthTitle').innerText = custAuthMode === 'register' ? 'Create your account' : 'Log in';
+  document.getElementById('custAuthBtn').innerText = custAuthMode === 'register' ? 'Create account →' : 'Log in →';
+  document.getElementById('custAuthToggle').innerText = custAuthMode === 'register' ? 'Already have an account? Log in' : "New here? Create an account";
+}
+
+async function custAuthSubmit(){
+  const email = document.getElementById('custEmail').value.trim();
+  const password = document.getElementById('custPassword').value;
+  const status = document.getElementById('custAuthStatus');
+  const btn = document.getElementById('custAuthBtn');
+  if(!email || password.length < 6){ status.innerText = '⚠ Enter a valid email and 6+ char password.'; return; }
+
+  btn.disabled = true; status.innerText = 'Working…';
+  try{
+    const { createUserWithEmailAndPassword, signInWithEmailAndPassword } = window.__authFns;
+    let cred;
+    if(custAuthMode === 'register'){
+      cred = await createUserWithEmailAndPassword(window.__auth, email, password);
+      const { collection, addDoc, serverTimestamp } = window.__fs;
+      await addDoc(collection(window.__db, 'customers'), { uid: cred.user.uid, contact: email, createdAt: serverTimestamp() });
+    } else {
+      cred = await signInWithEmailAndPassword(window.__auth, email, password);
+    }
+    currentCustomer = cred.user.uid;
+    status.innerText = '';
+    go('companies');
+    loadApprovedCompanies();
+  }catch(e){
+    console.error(e);
+    status.innerText = '⚠ ' + (e.message || 'Something went wrong.');
+  }
+  btn.disabled = false;
+}
+
+async function loadApprovedCompanies(){
+  const list = document.getElementById('companyList');
+  list.innerHTML = '<div class="live-only-note">Loading approved companies…</div>';
+  if(!window.__firebaseReady){ list.innerHTML = '<div class="live-only-note">Firebase not ready.</div>'; return; }
+  try{
+    const { collection, query, where, getDocs } = window.__fs;
+    const q = query(collection(window.__db, 'companies'), where('status', '==', 'approved'));
+    const snap = await getDocs(q);
+    approvedCompaniesCache = [];
+    snap.forEach(d => approvedCompaniesCache.push({ id: d.id, ...d.data() }));
+    renderCompanyList(approvedCompaniesCache);
+  }catch(e){
+    console.error(e);
+    list.innerHTML = '<div class="live-only-note">⚠ Could not load companies — check Firestore permissions.</div>';
+  }
+}
+
+function renderCompanyList(companies){
+  const list = document.getElementById('companyList');
+  if(companies.length === 0){
+    list.innerHTML = '<div class="card"><div class="job-meta">No approved companies yet — check back soon.</div></div>';
+    return;
+  }
+  list.innerHTML = '';
+  companies.forEach(c=>{
+    const row = document.createElement('div');
+    row.className = 'card company-card';
+    row.onclick = () => pickCompany(c);
+    row.innerHTML = `
+      <div><div class="company-name">${c.name}</div><div class="company-meta">${c.area || 'Area not listed'}</div></div>
+      <div class="rating">New ✓</div>
+    `;
+    list.appendChild(row);
+  });
+}
+
+function filterCompanies(){
+  const term = document.getElementById('companySearch').value.toLowerCase();
+  renderCompanyList(approvedCompaniesCache.filter(c =>
+    (c.name || '').toLowerCase().includes(term) || (c.area || '').toLowerCase().includes(term)
+  ));
+}
+
+function pickCompany(c){
+  selectedCompanyData = c;
+  document.getElementById('verifyGate').style.display = 'none';
+  document.getElementById('activeJobArea').style.display = 'block';
+  document.getElementById('activeCompanyName').innerText = c.name;
+  go('home');
+}
+
+// ---------- COMPANY LOGIN + DASHBOARD ----------
+async function companyLogin(){
+  const email = document.getElementById('compLoginEmail').value.trim();
+  const password = document.getElementById('compLoginPassword').value;
+  const status = document.getElementById('compLoginStatus');
+  const btn = document.getElementById('compLoginBtn');
+  if(!email || !password){ status.innerText = '⚠ Enter email and password.'; return; }
+
+  btn.disabled = true; status.innerText = 'Logging in…';
+  try{
+    const { signInWithEmailAndPassword } = window.__authFns;
+    const cred = await signInWithEmailAndPassword(window.__auth, email, password);
+    const { collection, query, where, getDocs } = window.__fs;
+    const q = query(collection(window.__db, 'companies'), where('uid', '==', cred.user.uid));
+    const snap = await getDocs(q);
+    if(snap.empty){ status.innerText = '⚠ No company record found for this login.'; btn.disabled = false; return; }
+    const companyDoc = snap.docs[0];
+    const data = companyDoc.data();
+    if(data.status !== 'approved'){
+      status.innerText = `⏳ Your company is still "${data.status}" — you'll get access once admin approves.`;
+      btn.disabled = false; return;
+    }
+    currentCompanyUser = { id: companyDoc.id, ...data };
+    status.innerText = '';
+    document.getElementById('compDashName').innerText = data.name;
+    go('company-dashboard');
+    loadCompanyDashboard();
+  }catch(e){
+    console.error(e);
+    status.innerText = '⚠ ' + (e.message || 'Login failed.');
+  }
+  btn.disabled = false;
+}
+
+async function loadCompanyDashboard(){
+  const list = document.getElementById('compDashList');
+  list.innerHTML = '<div class="live-only-note">Loading…</div>';
+  try{
+    const { collection, query, where, getDocs } = window.__fs;
+    const q = query(collection(window.__db, 'items'), where('companyId', '==', currentCompanyUser.id));
+    const snap = await getDocs(q);
+    if(snap.empty){
+      list.innerHTML = '<div class="card"><div class="job-meta">No items logged by customers yet.</div></div>';
+      return;
+    }
+    list.innerHTML = '';
+    snap.forEach(d=>{
+      const it = d.data();
+      const row = document.createElement('div');
+      row.className = 'card';
+      row.innerHTML = `<div class="job-name">${it.tag}</div><div class="job-meta">${it.category || 'General'} · ${it.stage || 'pre-pack'}</div>`;
+      list.appendChild(row);
+    });
+  }catch(e){
+    console.error(e);
+    list.innerHTML = '<div class="live-only-note">⚠ Could not load items.</div>';
+  }
+}
+
+async function companyLogout(){
+  try{ await window.__authFns.signOut(window.__auth); }catch(e){}
+  currentCompanyUser = null;
+  go('home');
+}
+
+// ---------- ADMIN (hidden route) ----------
+function checkAdminRoute(){
+  if(window.location.hash === '#admin'){
+    openAdmin();
+  }
+}
+
+function selectChip(el){
+  el.parentElement.querySelectorAll('.item-chip').forEach(c=>c.classList.remove('active'));
+  el.classList.add('active');
+}
+
+function selectCompany(el){
+  el.parentElement.querySelectorAll('.company-card').forEach(c=>c.classList.remove('selected'));
+  el.classList.add('selected');
+}
+
+let history = ['home'];
+function go(id){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  const targetId = id === 'verify' ? 'verify-cust' : id;
+  document.getElementById('screen-'+targetId).classList.add('active');
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  if(id==='home') document.querySelectorAll('.tab')[0].classList.add('active');
+  if(id==='capture') document.querySelectorAll('.tab')[1].classList.add('active');
+  if(id==='companies') document.querySelectorAll('.tab')[2].classList.add('active');
+  document.getElementById('backBtn').classList.toggle('show', id!=='home');
+  history.push(id);
+  window.scrollTo(0,0);
+}
+function goBack(){ go('home'); }
+
+function goCompaniesTab(){
+  if(!currentCustomer){ go('verify'); return; }
+  go('companies');
+  loadApprovedCompanies();
+}
+
+function goCaptureTab(){
+  if(!selectedCompanyData){ go('verify'); return; }
+  go('capture');
+}
+
+let stream=null;
+let capturedBlob=null;
+async function handleShutter(){
+  const video = document.getElementById('camVideo');
+  const hint = document.getElementById('camHint');
+  const badge = document.getElementById('recBadge');
+  if(!stream){
+    try{
+      stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}, audio:false});
+      video.srcObject = stream;
+      video.style.display='block';
+      hint.style.display='none';
+      badge.style.display='flex';
+    }catch(e){
+      hint.innerText = "Camera access needed to record a live before/after proof. Please allow camera permission.";
+    }
+  } else {
+    // Snapshot the current frame before closing the stream — this is the actual proof image
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth || 400;
+    canvas.height = video.videoHeight || 400;
+    canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+    capturedBlob = await new Promise(res => canvas.toBlob(res, 'image/jpeg', 0.85));
+
+    stream.getTracks().forEach(t=>t.stop());
+    stream=null;
+    video.style.display='none';
+    badge.style.display='none';
+    hint.style.display='flex';
+    hint.innerText = "Captured ✓ — tag this item below and save.";
+  }
+}
+
+async function saveItem(){
+  const btn = document.getElementById('saveItemBtn');
+  const status = document.getElementById('saveStatus');
+  const tag = document.getElementById('tagInput').value.trim();
+  const activeChip = document.querySelector('.item-chip.active');
+  const category = activeChip ? activeChip.innerText.trim() : 'General';
+
+  if(!tag){ status.innerText = '⚠ Add an item tag first.'; return; }
+  if(!capturedBlob){ status.innerText = '⚠ Capture a live photo first.'; return; }
+
+  btn.disabled = true;
+  status.innerText = 'Uploading photo to storage…';
+  try{
+    const fileName = `items/${tag}_${Date.now()}.jpg`;
+    const { error: uploadErr } = await supabaseClient.storage.from('proof-media').upload(fileName, capturedBlob, { contentType: 'image/jpeg' });
+    if(uploadErr) throw uploadErr;
+    const { data: urlData } = supabaseClient.storage.from('proof-media').getPublicUrl(fileName);
+
+    status.innerText = 'Saving item record…';
+    if(window.__firebaseReady){
+      const { collection, addDoc, serverTimestamp } = window.__fs;
+      await addDoc(collection(window.__db, 'items'), {
+        tag, category, imageUrl: urlData.publicUrl, stage: 'pre-pack', createdAt: serverTimestamp(),
+        customer: currentCustomer || null,
+        companyId: selectedCompanyData ? selectedCompanyData.id : null,
+        companyName: selectedCompanyData ? selectedCompanyData.name : null
+      });
+    }
+    status.innerText = '✓ Saved: ' + tag;
+    capturedBlob = null;
+    setTimeout(()=>go('home'), 900);
+  }catch(e){
+    console.error(e);
+    status.innerText = '⚠ Save failed — check Supabase bucket permissions.';
+  }
+  btn.disabled = false;
+}
+
+// Simple passcode gate — not real security, just prevents casual access.
+// Replace with real admin auth before this goes live to real companies.
+const ADMIN_PASSCODE = "shiftproof2026";
+
+function openAdmin(){
+  const entered = prompt("Admin passcode:");
+  if(entered !== ADMIN_PASSCODE){
+    if(entered !== null) alert("Incorrect passcode.");
+    window.location.hash = '';
+    return;
+  }
+  go('admin');
+  loadAdminDashboard();
+}
+
+async function loadAdminDashboard(){
+  const list = document.getElementById('adminList');
+  list.innerHTML = '<div class="live-only-note">Loading…</div>';
+  if(!window.__firebaseReady){ list.innerHTML = '<div class="live-only-note">Firebase not ready.</div>'; return; }
+
+  try{
+    const { collection, getDocs } = window.__fs;
+    const [companiesSnap, reviewsSnap] = await Promise.all([
+      getDocs(collection(window.__db, 'companies')),
+      getDocs(collection(window.__db, 'reviews'))
+    ]);
+
+    let approved=0, pending=0, rejected=0;
+    const companies = [];
+    companiesSnap.forEach(d=>{
+      const c = d.data();
+      companies.push({ id: d.id, ...c });
+      if(c.status==='approved') approved++;
+      else if(c.status==='rejected') rejected++;
+      else pending++;
+    });
+
+    const reviews = [];
+    reviewsSnap.forEach(d=> reviews.push(d.data()));
+
+    let html = `
+      <div class="card">
+        <div class="job-name">Overview</div>
+        <div class="job-meta">${companies.length} total companies · ${approved} approved · ${pending} pending · ${rejected} rejected</div>
+        <div class="job-meta" style="margin-top:4px;">${reviews.length} reviews submitted</div>
+      </div>
+      <div class="eyebrow" style="margin-top:18px;">Companies</div>
+    `;
+
+    companies.forEach(c=>{
+      const badgeClass = c.status==='approved' ? 'st-good' : 'st-pending';
+      html += `
+        <div class="card">
+          <div class="job-card">
+            <div>
+              <div class="job-name">${c.name || 'Unnamed'}</div>
+              <div class="job-meta">${c.area||'—'} · ${c.phone||'—'} · ${c.email||'—'}</div>
+            </div>
+            <div class="job-status ${badgeClass}">${c.status}</div>
+          </div>
+          ${c.status==='pending' ? `
+          <div style="display:flex; gap:10px; margin-top:12px;">
+            <button class="primary-btn" style="background:var(--verified); margin-top:0;" onclick="decideCompany('${c.id}','approved')">Approve</button>
+            <button class="ghost-btn" style="margin-top:0;" onclick="decideCompany('${c.id}','rejected')">Reject</button>
+          </div>` : ''}
+        </div>
+      `;
+    });
+
+    html += `<div class="eyebrow" style="margin-top:18px;">Reviews</div>`;
+    if(reviews.length === 0){
+      html += `<div class="card"><div class="job-meta">No reviews yet.</div></div>`;
+    } else {
+      reviews.forEach(r=>{
+        html += `
+          <div class="card">
+            <div class="job-meta">App: ${r.appRating||'—'}★ · Company: ${r.companyRating||'—'}★ · ${r.companyName||'—'}</div>
+            ${r.comment ? `<div class="job-name" style="font-weight:400; font-size:13px; margin-top:6px;">"${r.comment}"</div>` : ''}
+          </div>
+        `;
+      });
+    }
+
+    list.innerHTML = html;
+  }catch(e){
+    console.error(e);
+    list.innerHTML = '<div class="live-only-note">⚠ Could not load dashboard — check Firestore permissions.</div>';
+  }
+}
+
+async function decideCompany(id, status){
+  try{
+    const { doc, updateDoc } = window.__fs;
+    await updateDoc(doc(window.__db, 'companies', id), { status });
+    loadAdminDashboard();
+  }catch(e){
+    console.error(e);
+    alert('Could not update this company — check Firestore permissions.');
+  }
+}
+
+async function registerCompany(){
+  const btn = document.getElementById('regBtn');
+  const name = document.getElementById('regName').value.trim();
+  const area = document.getElementById('regArea').value.trim();
+  const phone = document.getElementById('regPhone').value.trim();
+  const email = document.getElementById('regEmail').value.trim();
+  const password = document.getElementById('regPassword').value;
+  if(!name || !phone || !email || password.length < 6){
+    alert('Please fill in all fields — password needs 6+ characters.'); return;
+  }
+
+  btn.disabled = true; btn.innerText = 'Submitting…';
+  try{
+    const { createUserWithEmailAndPassword } = window.__authFns;
+    const cred = await createUserWithEmailAndPassword(window.__auth, email, password);
+    const { collection, addDoc, serverTimestamp } = window.__fs;
+    await addDoc(collection(window.__db, 'companies'), {
+      uid: cred.user.uid, name, area, phone, email, status: 'pending', createdAt: serverTimestamp()
+    });
+    go('pending');
+  }catch(e){
+    console.error(e);
+    alert('⚠ ' + (e.message || 'Something went wrong saving your registration.'));
+  }
+  btn.disabled = false; btn.innerText = 'Submit for approval';
+}
+
+function showSeal(flagged){
+  const area = document.getElementById('sealArea');
+  area.innerHTML = `
+    <div class="seal-wrap">
+      <div class="seal ${flagged?'flagged':''}">
+        <div class="seal-ring"></div>
+        <div class="seal-inner">${flagged? 'Damage<br>flagged' : 'Condition<br>verified'}</div>
+      </div>
+    </div>
+    <button class="primary-btn" onclick="go('${flagged? 'dispute':'review'}')">${flagged? 'Report to company' : 'Continue'}</button>
+  `;
+}
+
+document.querySelectorAll('.stars').forEach(group=>{
+  const stars = group.querySelectorAll('.star');
+  stars.forEach((s,i)=>{
+    s.addEventListener('click', ()=>{
+      stars.forEach((st,j)=> st.classList.toggle('on', j<=i));
+    });
+  });
+});
+
+async function submitReview(){
+  const appStars = document.querySelector('[data-target="app"]').querySelectorAll('.star.on').length;
+  const companyStars = document.querySelector('[data-target="company"]').querySelectorAll('.star.on').length;
+  const comment = document.querySelector('.review-textarea').value.trim();
+  try{
+    if(window.__firebaseReady){
+      const { collection, addDoc, serverTimestamp } = window.__fs;
+      await addDoc(collection(window.__db, 'reviews'), {
+        appRating: appStars, companyRating: companyStars, comment,
+        companyId: selectedCompanyData ? selectedCompanyData.id : null,
+        companyName: selectedCompanyData ? selectedCompanyData.name : null,
+        customerId: currentCustomer || null,
+        createdAt: serverTimestamp()
+      });
+    }
+  }catch(e){ console.error(e); }
+  go('home');
+}
+
+window.addEventListener('hashchange', checkAdminRoute);
+checkAdminRoute();
+</script>
+</body>
+</html>
